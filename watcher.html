@@ -699,6 +699,7 @@
 
           // Watcher AI: smooth pursuit when player is stationary; freezes when player moves; respects walls & obstacles
           const playerMoving = actualSpeed > 12;
+          w.isMoving = !playerMoving;
           w.pulse += dt * (playerMoving ? 1.5 : 5.5);
           if (!playerMoving) {
             const aggression = 1 + (p.relicsCollected * 0.12);
@@ -1075,6 +1076,16 @@
           ctx.lineTo(wt.radius * 1.25, wt.radius * 0.45 - Math.sin(wt.pulse) * 2);
           ctx.stroke();
 
+          // Highlight Watcher when it begins moving / pursuing
+          if (wt.isMoving) {
+            const ringPulse = 1 + Math.sin(wt.pulse * 2) * 0.15;
+            ctx.strokeStyle = 'rgba(255, 42, 42, 0.85)';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, wt.radius * 1.45 * ringPulse, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
           // Piercing glowing warning-red eyes
           ctx.shadowColor = '#ff2a2a';
           ctx.shadowBlur = 10 * eyeAlpha;
@@ -1203,9 +1214,17 @@
           }
           ctx.fillText(objText, w - 20, 32);
 
-          ctx.fillStyle = 'rgba(216, 216, 224, 0.5)';
+          ctx.fillStyle = 'rgba(216, 216, 224, 0.65)';
           ctx.font = '12px "Courier New", monospace';
-          ctx.fillText('WASD/Arrows: Move | Right-Click/M: Mouse Steer | Click/F: Light | ESC: Pause', w - 20, h - 18);
+          ctx.fillText('MOVE: WASD/Arrows (Freezes Watcher) | STOP: Watcher Hunts | COLLECT: Cyan Signals & Relics', w - 20, h - 18);
+
+          // Pursuit status indicator
+          if (World.watcher.isMoving) {
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#ff2a2a';
+            ctx.font = 'bold 13px "Courier New", monospace';
+            ctx.fillText('! WATCHER PURSUING !', w / 2, 28);
+          }
 
           // Touch virtual joystick visual
           if (Input.touch.active) {
