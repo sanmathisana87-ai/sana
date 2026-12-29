@@ -386,9 +386,9 @@
           vx: 0,
           vy: 0,
           radius: 14,
-          speed: 225,
-          accel: 1800,
-          friction: 11,
+          speed: 245,
+          accel: 2100,
+          friction: 12,
           angle: 0,
           walkCycle: 0,
           flashlightOn: true,
@@ -545,15 +545,15 @@
 
           // Moving Hazards (Patrolling predictable waypoint paths in warning red)
           this.movingHazards = [
-            { ax: -420, ay: -120, bx: -260, by: -120, speed: 120, t: 0, dir: 1, x: -420, y: -120, radius: 11 },
-            { ax: 260, ay: 120, bx: 420, by: 120, speed: 120, t: 0.5, dir: 1, x: 340, y: 120, radius: 11 },
-            { ax: -120, ay: 260, bx: -120, by: 420, speed: 120, t: 0.2, dir: 1, x: -120, y: 300, radius: 11 },
-            { ax: 120, ay: -420, bx: 120, by: -260, speed: 120, t: 0.8, dir: 1, x: 120, y: -300, radius: 11 }
+            { ax: -420, ay: -120, bx: -260, by: -120, speed: 105, t: 0, dir: 1, x: -420, y: -120, radius: 11 },
+            { ax: 260, ay: 120, bx: 420, by: 120, speed: 105, t: 0.5, dir: 1, x: 340, y: 120, radius: 11 },
+            { ax: -120, ay: 260, bx: -120, by: 420, speed: 105, t: 0.2, dir: 1, x: -120, y: 300, radius: 11 },
+            { ax: 120, ay: -420, bx: 120, by: -260, speed: 105, t: 0.8, dir: 1, x: 120, y: -300, radius: 11 }
           ];
           if (this.level === 2) {
             this.movingHazards.push(
-              { ax: -580, ay: -220, bx: -580, by: 220, speed: 165, t: 0, dir: 1, x: -580, y: -220, radius: 11 },
-              { ax: 580, ay: -220, bx: 580, by: 220, speed: 165, t: 1, dir: -1, x: 580, y: 220, radius: 11 }
+              { ax: -580, ay: -220, bx: -580, by: 220, speed: 145, t: 0, dir: 1, x: -580, y: -220, radius: 11 },
+              { ax: 580, ay: -220, bx: 580, by: 220, speed: 145, t: 1, dir: -1, x: 580, y: 220, radius: 11 }
             );
           }
 
@@ -564,14 +564,14 @@
               { x: 0, y: -135, active: true, collected: false, label: 'SIGNAL 1' },
               { x: 380, y: -380, active: false, collected: false, label: 'SIGNAL 2' }
             ];
-            this.watcher.baseSpeed = 135;
+            this.watcher.baseSpeed = 125;
           } else {
             this.introStep = 3;
             this.introTargets = [
               { x: -620, y: -620, active: true, collected: false, label: 'SIGNAL A' },
               { x: 620, y: 620, active: true, collected: false, label: 'SIGNAL B' }
             ];
-            this.watcher.baseSpeed = 165;
+            this.watcher.baseSpeed = 150;
           }
 
           // Generate Relics (Data Tapes / Fuses)
