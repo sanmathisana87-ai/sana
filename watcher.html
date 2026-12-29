@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>WATCHER</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #030305;
+      font-family: 'Courier New', Courier, monospace;
+      color: #d8d8e0;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. CANVAS & RESPONSIVE RENDERING SETUP
+      // =========================================================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      const Viewport = {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        scale: 1,
+        centerX: 0,
+        centerY: 0,
+        resize() {
+          this.width = window.innerWidth;
+          this.height = window.innerHeight;
+          this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+          canvas.width = Math.floor(this.width * this.dpr);
+          canvas.height = Math.floor(this.height * this.dpr);
+          canvas.style.width = `${this.width}px`;
+          canvas.style.height = `${this.height}px`;
+
+          ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+          // Responsive scale factor relative to a 1280x720 reference
+          this.scale = Math.max(0.65, Math.min(this.width / 1280, this.height / 720) * 1.15);
+          this.centerX = this.width / 2;
+          this.centerY = this.height / 2;
+        }
+      };
+
+      window.addEventListener('resize', () => Viewport.resize());
+      Viewport.resize();
+
+      // =========================================================================
+      // 2. AUDIO ENGINE (Standalone Web Audio API Synthesizer)
+      // =========================================================================
+      const AudioEngine = {
+        ctx: null,
+        initialized: false,
+        lastHeartbeat: 0,
+
+        init() {
+          if (this.initialized) return;
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          this.ctx = new AudioCtx();
+          this.initialized = true;
+        },
+
+        resume() {
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+        },
+
+        playClick(pitch = 600) {
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(pitch, now);
+          osc.frequency.exponentialRampToValueAtTime(120, now + 0.04);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.05);
+        },
+
+        playPickup() {
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.exponentialRampToValueAtTime(880, now + 0.18);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        },
+
+        playHeartbeat(intensity) {
+          if (!this.ctx) return;
+          const now = performance.now();
+          const interval = Math.max(280, 950 - intensity * 650);
+          if (now - this.lastHeartbeat < interval) return;
+          this.lastHeartbeat = now;
+
+          const t = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(62, t);
+          osc.frequency.exponentialRampToValueAtTime(32, t + 0.16);
+          gain.gain.setValueAtTime(0.08 + intensity * 0.25, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.19);
+        },
+
+        playScare() {
+          if (!this.ctx) return;
+          const t = this.ctx.currentTime;
+          [110, 117, 233, 311].forEach((freq) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, t);
+            osc.frequency.linearRampToValueAtTime(freq * 0.7, t + 0.6);
+            gain.gain.setValueAtTime(0.12, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.66);
+          });
+        }
+      };
+
+      // =========================================================================
+      // 3. GAME STATE MANAGEMENT
+      // =========================================================================
+      const GameState = {
+        TITLE: 'TITLE',
+        PLAYING: 'PLAYING',
+        PAUSED: 'PAUSED',
+        GAME_OVER: 'GAME_OVER',
+        VICTORY: 'VICTORY'
+      };
+
+      const StateManager = {
+        current: GameState.TITLE,
+        previous: null,
+        stateTime: 0,
+
+        set(nextState) {
+          if (this.current === nextState) return;
+          this.previous = this.current;
+          this.current = nextState;
+          this.stateTime = 0;
+
+          if (nextState === GameState.PLAYING && this.previous !== GameState.PAUSED) {
+            World.reset();
+          }
+        },
+
+        togglePause() {
+          if (this.current === GameState.PLAYING) {
+            this.set(GameState.PAUSED);
+          } else if (this.current === GameState.PAUSED) {
+            this.set(GameState.PLAYING);
+          }
+        }
+      };
+
+      // =========================================================================
+      // 4. INPUT HANDLING
+      // =========================================================================
+      const Input = {
+        keys: new Set(),
+        mouseX: Viewport.centerX,
+        mouseY: Viewport.centerY,
+
+        init() {
+          window.addEventListener('keydown', (e) => {
+            const code = e.code;
+            this.keys.add(code);
+
+            AudioEngine.init();
+            AudioEngine.resume();
+
+            if (code === 'Escape' || code === 'KeyP') {
+              StateManager.togglePause();
+            } else if (code === 'KeyF' && StateManager.current === GameState.PLAYING) {
+              World.player.toggleFlashlight();
+            } else if (code === 'Space' || code === 'Enter') {
+              if (StateManager.current === GameState.TITLE ||
+                  StateManager.current === GameState.GAME_OVER ||
+                  StateManager.current === GameState.VICTORY) {
+                AudioEngine.playClick(500);
+                StateManager.set(GameState.PLAYING);
+              }
+            }
+          });
+
+          window.addEventListener('keyup', (e) => {
+            this.keys.delete(e.code);
+          });
+
+          window.addEventListener('mousemove', (e) => {
+            this.mouseX = e.clientX;
+            this.mouseY = e.clientY;
+          });
+
+          window.addEventListener('mousedown', (e) => {
+            AudioEngine.init();
+            AudioEngine.resume();
+
+            if (StateManager.current === GameState.TITLE ||
+                StateManager.current === GameState.GAME_OVER ||
+                StateManager.current === GameState.VICTORY) {
+              AudioEngine.playClick(500);
+              StateManager.set(GameState.PLAYING);
+              return;
+            }
+
+            if (StateManager.current === GameState.PLAYING && e.button === 0) {
+              World.player.toggleFlashlight();
+            }
+          });
+        }
+      };
+
+      Input.init();
+
+      // =========================================================================
+      // 5. WORLD, ENTITIES & GAMEPLAY LOGIC
+      // =========================================================================
+      const WORLD_SIZE = 1800;
+      const TOTAL_RELICS = 5;
+
+      const World = {
+        camera: { x: 0, y: 0, shake: 0 },
+        walls: [],
+        relics: [],
+        dust: [],
+        exit: { x: 0, y: 0, radius: 36, unlocked: false },
+
+        player: {
+          x: 0,
+          y: 0,
+          radius: 14,
+          speed: 210,
+          angle: 0,
+          flashlightOn: true,
+          battery: 100,
+          sanity: 100,
+          relicsCollected: 0,
+          toggleFlashlight() {
+            if (this.battery <= 0 && !this.flashlightOn) return;
+            this.flashlightOn = !this.flashlightOn;
+            AudioEngine.playClick(this.flashlightOn ? 720 : 420);
+          }
+        },
+
+        watcher: {
+          x: 500,
+          y: 500,
+          radius: 18,
+          baseSpeed: 135,
+          frozenTimer: 0,
+          visibility: 0,
+          pulse: 0
+        },
+
+        reset() {
+          this.player.x = 0;
+          this.player.y = 0;
+          this.player.flashlightOn = true;
+          this.player.battery = 100;
+          this.player.sanity = 100;
+          this.player.relicsCollected = 0;
+
+          this.camera.x = 0;
+          this.camera.y = 0;
+          this.camera.shake = 0;
+
+          // Spawn Watcher away from player
+          const wAngle = Math.random() * Math.PI * 2;
+          this.watcher.x = Math.cos(wAngle) * 650;
+          this.watcher.y = Math.sin(wAngle) * 650;
+          this.watcher.frozenTimer = 0;
+          this.watcher.visibility = 0;
+
+          // Generate symmetric/procedural pillars & walls
+          this.walls = [];
+          const half = WORLD_SIZE / 2;
+          // Outer boundary walls
+          this.walls.push({ x: -half, y: -half, w: WORLD_SIZE, h: 30 });
+          this.walls.push({ x: -half, y: half - 30, w: WORLD_SIZE, h: 30 });
+          this.walls.push({ x: -half, y: -half, w: 30, h: WORLD_SIZE });
+          this.walls.push({ x: half - 30, y: -half, w: 30, h: WORLD_SIZE });
+
+          // Interior pillars/ruins
+          for (let i = 0; i < 24; i++) {
+            const w = 60 + Math.random() * 100;
+            const h = 60 + Math.random() * 100;
+            const x = (Math.random() - 0.5) * (WORLD_SIZE - 300) - w / 2;
+            const y = (Math.random() - 0.5) * (WORLD_SIZE - 300) - h / 2;
+            // Keep center spawn clear
+            if (Math.hypot(x + w / 2, y + h / 2) > 160) {
+              this.walls.push({ x, y, w, h });
+            }
+          }
+
+          // Generate Relics (Data Tapes / Fuses)
+          this.relics = [];
+          for (let i = 0; i < TOTAL_RELICS; i++) {
+            let rx, ry, valid;
+            let attempts = 0;
+            do {
+              valid = true;
+              const angle = (i / TOTAL_RELICS) * Math.PI * 2 + Math.random() * 0.6;
+              const dist = 320 + Math.random() * 480;
+              rx = Math.cos(angle) * dist;
+              ry = Math.sin(angle) * dist;
+              for (const wall of this.walls) {
+                if (rx > wall.x - 24 && rx < wall.x + wall.w + 24 &&
+                    ry > wall.y - 24 && ry < wall.y + wall.h + 24) {
+                  valid = false;
+                  break;
+                }
+              }
+              attempts++;
+            } while (!valid && attempts < 30);
+            this.relics.push({ x: rx, y: ry, collected: false, bob: Math.random() * Math.PI * 2 });
+          }
+
+          // Exit portal at center (unlocks after all relics collected)
+          this.exit = { x: 0, y: 0, radius: 34, unlocked: false };
+
+          // Ambient dust motes
+          this.dust = [];
+          for (let i = 0; i < 90; i++) {
+            this.dust.push({
+              x: (Math.random() - 0.5) * WORLD_SIZE,
+              y: (Math.random() - 0.5) * WORLD_SIZE,
+              vx: (Math.random() - 0.5) * 14,
+              vy: (Math.random() - 0.5) * 14,
+              size: 1 + Math.random() * 2,
+              alpha: 0.15 + Math.random() * 0.35
+            });
+          }
+        },
+
+        resolveCircleRect(entity) {
+          for (const wall of this.walls) {
+            const closestX = Math.max(wall.x, Math.min(entity.x, wall.x + wall.w));
+            const closestY = Math.max(wall.y, Math.min(entity.y, wall.y + wall.h));
+            const dx = entity.x - closestX;
+            const dy = entity.y - closestY;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < entity.radius * entity.radius) {
+              const dist = Math.sqrt(distSq) || 0.001;
+              const overlap = entity.radius - dist;
+              entity.x += (dx / dist) * overlap;
+              entity.y += (dy / dist) * overlap;
+            }
+          }
+        },
+
+        update(dt) {
+          const p = this.player;
+          const w = this.watcher;
+
+          // Aim angle toward mouse
+          const screenPlayerX = Viewport.centerX + (p.x - this.camera.x) * Viewport.scale;
+          const screenPlayerY = Viewport.centerY + (p.y - this.camera.y) * Viewport.scale;
+          p.angle = Math.atan2(Input.mouseY - screenPlayerY, Input.mouseX - screenPlayerX);
+
+          // Movement
+          let mx = 0;
+          let my = 0;
+          if (Input.keys.has('KeyW') || Input.keys.has('ArrowUp')) my -= 1;
+          if (Input.keys.has('KeyS') || Input.keys.has('ArrowDown')) my += 1;
+          if (Input.keys.has('KeyA') || Input.keys.has('ArrowLeft')) mx -= 1;
+          if (Input.keys.has('KeyD') || Input.keys.has('ArrowRight')) mx += 1;
+
+          if (mx !== 0 || my !== 0) {
+            const len = Math.hypot(mx, my);
+            p.x += (mx / len) * p.speed * dt;
+            p.y += (my / len) * p.speed * dt;
+            this.resolveCircleRect(p);
+          }
+
+          // Flashlight battery
+          if (p.flashlightOn) {
+            p.battery = Math.max(0, p.battery - 4.2 * dt);
+            if (p.battery <= 0) {
+              p.flashlightOn = false;
+              AudioEngine.playClick(300);
+            }
+          } else {
+            p.battery = Math.min(100, p.battery + 3.0 * dt);
+          }
+
+          // Check if Watcher is in flashlight cone
+          const dxW = w.x - p.x;
+          const dyW = w.y - p.y;
+          const distToWatcher = Math.hypot(dxW, dyW);
+          const angleToWatcher = Math.atan2(dyW, dxW);
+          let angleDiff = angleToWatcher - p.angle;
+          while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+          while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+
+          const inLight = p.flashlightOn && distToWatcher < 460 && Math.abs(angleDiff) < 0.42;
+
+          if (inLight) {
+            w.frozenTimer = 0.25;
+            w.visibility = Math.min(1, w.visibility + dt * 5);
+          } else {
+            w.frozenTimer = Math.max(0, w.frozenTimer - dt);
+            w.visibility = Math.max(0, w.visibility - dt * 2.5);
+          }
+
+          // Watcher AI: stalks player when not frozen by light
+          w.pulse += dt * 4;
+          if (w.frozenTimer <= 0) {
+            const aggression = 1 + (p.relicsCollected * 0.12);
+            const speed = w.baseSpeed * aggression;
+            w.x += (dxW / (distToWatcher || 1)) * -speed * dt;
+            w.y += (dyW / (distToWatcher || 1)) * -speed * dt;
+          }
+
+          // Proximity terror, heartbeat & sanity drain
+          const terrorRange = 360;
+          if (distToWatcher < terrorRange) {
+            const intensity = 1 - distToWatcher / terrorRange;
+            AudioEngine.playHeartbeat(intensity);
+            this.camera.shake = Math.max(this.camera.shake, intensity * 6);
+            p.sanity = Math.max(0, p.sanity - (18 * intensity) * dt);
+          } else {
+            p.sanity = Math.min(100, p.sanity + 4 * dt);
+          }
+
+          // Catch / Death condition
+          if (distToWatcher < p.radius + w.radius + 4 || p.sanity <= 0) {
+            AudioEngine.playScare();
+            StateManager.set(GameState.GAME_OVER);
+            return;
+          }
+
+          // Collect Relics
+          for (const relic of this.relics) {
+            relic.bob += dt * 3;
+            if (!relic.collected && Math.hypot(relic.x - p.x, relic.y - p.y) < p.radius + 18) {
+              relic.collected = true;
+              p.relicsCollected++;
+              AudioEngine.playPickup();
+              if (p.relicsCollected >= TOTAL_RELICS) {
+                this.exit.unlocked = true;
+              }
+            }
+          }
+
+          // Victory condition
+          if (this.exit.unlocked && Math.hypot(this.exit.x - p.x, this.exit.y - p.y) < this.exit.radius) {
+            AudioEngine.playPickup();
+            StateManager.set(GameState.VICTORY);
+            return;
+          }
+
+          // Update dust
+          for (const d of this.dust) {
+            d.x += d.vx * dt;
+            d.y += d.vy * dt;
+            if (d.x < -WORLD_SIZE / 2) d.x = WORLD_SIZE / 2;
+            if (d.x > WORLD_SIZE / 2) d.x = -WORLD_SIZE / 2;
+            if (d.y < -WORLD_SIZE / 2) d.y = WORLD_SIZE / 2;
+            if (d.y > WORLD_SIZE / 2) d.y = -WORLD_SIZE / 2;
+          }
+
+          // Smooth camera follow + decay shake
+          this.camera.x += (p.x - this.camera.x) * Math.min(1, dt * 8);
+          this.camera.y += (p.y - this.camera.y) * Math.min(1, dt * 8);
+          this.camera.shake = Math.max(0, this.camera.shake - dt * 18);
+        }
+      };
+
+      // =========================================================================
+      // 6. RENDERER
+      // =========================================================================
+      const Renderer = {
+        render() {
+          const w = Viewport.width;
+          const h = Viewport.height;
+
+          // Clear background
+          ctx.fillStyle = '#050508';
+          ctx.fillRect(0, 0, w, h);
+
+          if (StateManager.current === GameState.TITLE) {
+            this.renderTitleScreen(w, h);
+            return;
+          }
+
+          this.renderWorld(w, h);
+          this.renderHUD(w, h);
+
+          if (StateManager.current === GameState.PAUSED) {
+            this.renderOverlay(w, h, 'PAUSED', 'Press ESC or P to resume', '#d8d8e0');
+          } else if (StateManager.current === GameState.GAME_OVER) {
+            this.renderOverlay(w, h, 'IT FOUND YOU', 'Press SPACE or CLICK to try again', '#c92a2a');
+          } else if (StateManager.current === GameState.VICTORY) {
+            this.renderOverlay(w, h, 'YOU ESCAPED', 'Press SPACE or CLICK to play again', '#40c057');
+          }
+        },
+
+        renderWorld(w, h) {
+          ctx.save();
+
+          const shakeX = (Math.random() - 0.5) * World.camera.shake;
+          const shakeY = (Math.random() - 0.5) * World.camera.shake;
+
+          ctx.translate(Viewport.centerX + shakeX, Viewport.centerY + shakeY);
+          ctx.scale(Viewport.scale, Viewport.scale);
+          ctx.translate(-World.camera.x, -World.camera.y);
+
+          // Floor grid
+          ctx.strokeStyle = '#0e0f17';
+          ctx.lineWidth = 1;
+          const gridSize = 80;
+          const half = WORLD_SIZE / 2;
+          ctx.beginPath();
+          for (let x = -half; x <= half; x += gridSize) {
+            ctx.moveTo(x, -half);
+            ctx.lineTo(x, half);
+          }
+          for (let y = -half; y <= half; y += gridSize) {
+            ctx.moveTo(-half, y);
+            ctx.lineTo(half, y);
+          }
+          ctx.stroke();
+
+          // Exit zone
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(World.exit.x, World.exit.y, World.exit.radius, 0, Math.PI * 2);
+          ctx.strokeStyle = World.exit.unlocked ? '#40c057' : '#2b2d3c';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          if (World.exit.unlocked) {
+            ctx.fillStyle = 'rgba(64, 192, 87, 0.18)';
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Relics
+          for (const relic of World.relics) {
+            if (relic.collected) continue;
+            const by = relic.y + Math.sin(relic.bob) * 4;
+            ctx.fillStyle = '#ffd43b';
+            ctx.beginPath();
+            ctx.arc(relic.x, by, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 212, 59, 0.35)';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+          }
+
+          // Walls
+          ctx.fillStyle = '#12131c';
+          ctx.strokeStyle = '#1e2030';
+          ctx.lineWidth = 2;
+          for (const wall of World.walls) {
+            ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+            ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+          }
+
+          // Dust motes
+          for (const d of World.dust) {
+            ctx.fillStyle = `rgba(180, 190, 210, ${d.alpha})`;
+            ctx.fillRect(d.x, d.y, d.size, d.size);
+          }
+
+          // Watcher Entity
+          const wt = World.watcher;
+          const dist = Math.hypot(wt.x - World.player.x, wt.y - World.player.y);
+          const eyeAlpha = Math.max(wt.visibility, dist < 320 ? (1 - dist / 320) * 0.85 : 0.08);
+
+          // Shadowy body
+          ctx.fillStyle = `rgba(8, 8, 12, ${0.4 + wt.visibility * 0.6})`;
+          ctx.beginPath();
+          ctx.arc(wt.x, wt.y, wt.radius + Math.sin(wt.pulse) * 2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Glowing eyes
+          const eyeAngle = Math.atan2(World.player.y - wt.y, World.player.x - wt.x);
+          const ex1 = wt.x + Math.cos(eyeAngle - 0.35) * 7;
+          const ey1 = wt.y + Math.sin(eyeAngle - 0.35) * 7;
+          const ex2 = wt.x + Math.cos(eyeAngle + 0.35) * 7;
+          const ey2 = wt.y + Math.sin(eyeAngle + 0.35) * 7;
+          ctx.fillStyle = `rgba(255, 45, 45, ${eyeAlpha})`;
+          ctx.beginPath();
+          ctx.arc(ex1, ey1, 2.5, 0, Math.PI * 2);
+          ctx.arc(ex2, ey2, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Player
+          const p = World.player;
+          ctx.fillStyle = '#adb5bd';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+
+          // Darkness & Flashlight Cone Overlay (Screen Space)
+          this.renderDarkness(w, h);
+        },
+
+        renderDarkness(w, h) {
+          const p = World.player;
+          const px = Viewport.centerX + (p.x - World.camera.x) * Viewport.scale;
+          const py = Viewport.centerY + (p.y - World.camera.y) * Viewport.scale;
+
+          ctx.save();
+          // Radial ambient darkness
+          const grad = ctx.createRadialGradient(px, py, 20 * Viewport.scale, px, py, 260 * Viewport.scale);
+          grad.addColorStop(0, 'rgba(5, 5, 8, 0.12)');
+          grad.addColorStop(0.55, 'rgba(5, 5, 8, 0.78)');
+          grad.addColorStop(1, 'rgba(3, 3, 5, 0.97)');
+
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+
+          // Flashlight beam
+          if (p.flashlightOn && p.battery > 0) {
+            const beamLen = 460 * Viewport.scale;
+            const beamGrad = ctx.createRadialGradient(px, py, 10, px, py, beamLen);
+            beamGrad.addColorStop(0, 'rgba(255, 248, 220, 0.24)');
+            beamGrad.addColorStop(0.7, 'rgba(255, 248, 220, 0.08)');
+            beamGrad.addColorStop(1, 'rgba(255, 248, 220, 0)');
+
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.fillStyle = beamGrad;
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.arc(px, py, beamLen, p.angle - 0.38, p.angle + 0.38);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+        },
+
+        renderHUD(w, h) {
+          const p = World.player;
+          ctx.save();
+          ctx.font = 'bold 14px "Courier New", monospace';
+          ctx.textAlign = 'left';
+
+          // Battery bar
+          ctx.fillStyle = 'rgba(216, 216, 224, 0.8)';
+          ctx.fillText(`BATTERY: ${Math.ceil(p.battery)}%`, 20, 30);
+          ctx.fillStyle = '#1b1d29';
+          ctx.fillRect(20, 38, 160, 8);
+          ctx.fillStyle = p.battery > 25 ? '#ffd43b' : '#ff4d4d';
+          ctx.fillRect(20, 38, (p.battery / 100) * 160, 8);
+
+          // Sanity bar
+          ctx.fillStyle = 'rgba(216, 216, 224, 0.8)';
+          ctx.fillText(`SANITY: ${Math.ceil(p.sanity)}%`, 20, 68);
+          ctx.fillStyle = '#1b1d29';
+          ctx.fillRect(20, 76, 160, 8);
+          ctx.fillStyle = p.sanity > 35 ? '#4dabf7' : '#ff4d4d';
+          ctx.fillRect(20, 76, (p.sanity / 100) * 160, 8);
+
+          // Objective
+          ctx.textAlign = 'right';
+          ctx.fillStyle = World.exit.unlocked ? '#40c057' : '#ffd43b';
+          const objText = World.exit.unlocked
+            ? 'EXIT UNLOCKED - RETURN TO CENTER'
+            : `RELICS: ${p.relicsCollected} / ${TOTAL_RELICS}`;
+          ctx.fillText(objText, w - 20, 32);
+
+          ctx.fillStyle = 'rgba(216, 216, 224, 0.5)';
+          ctx.font = '12px "Courier New", monospace';
+          ctx.fillText('WASD: Move | Mouse: Aim | Click/F: Flashlight | ESC: Pause', w - 20, h - 18);
+          ctx.restore();
+        },
+
+        renderTitleScreen(w, h) {
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#e03131';
+          ctx.font = `bold ${Math.floor(54 * Viewport.scale)}px "Courier New", monospace`;
+          ctx.fillText('WATCHER', w / 2, h / 2 - 40);
+
+          ctx.fillStyle = '#adb5bd';
+          ctx.font = `${Math.floor(16 * Viewport.scale)}px "Courier New", monospace`;
+          ctx.fillText('Collect 5 relics. Shine your light to freeze it. Return to the center.', w / 2, h / 2 + 12);
+
+          const blink = Math.sin(performance.now() * 0.005) > 0;
+          if (blink) {
+            ctx.fillStyle = '#f8f9fa';
+            ctx.font = `bold ${Math.floor(18 * Viewport.scale)}px "Courier New", monospace`;
+            ctx.fillText('PRESS SPACE OR CLICK TO ENTER', w / 2, h / 2 + 70);
+          }
+          ctx.restore();
+        },
+
+        renderOverlay(w, h, title, subtitle, color) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(3, 3, 5, 0.78)';
+          ctx.fillRect(0, 0, w, h);
+
+          ctx.textAlign = 'center';
+          ctx.fillStyle = color;
+          ctx.font = `bold ${Math.floor(42 * Viewport.scale)}px "Courier New", monospace`;
+          ctx.fillText(title, w / 2, h / 2 - 16);
+
+          ctx.fillStyle = '#d8d8e0';
+          ctx.font = `${Math.floor(16 * Viewport.scale)}px "Courier New", monospace`;
+          ctx.fillText(subtitle, w / 2, h / 2 + 30);
+          ctx.restore();
+        }
+      };
+
+      // =========================================================================
+      // 7. MAIN GAME LOOP (Delta-Time Clamped)
+      // =========================================================================
+      let lastTime = performance.now();
+
+      function gameLoop(now) {
+        const rawDt = (now - lastTime) / 1000;
+        lastTime = now;
+
+        // Clamp delta time to prevent huge physics jumps on tab switch
+        const dt = Math.min(rawDt, 0.05);
+        StateManager.stateTime += dt;
+
+        if (StateManager.current === GameState.PLAYING) {
+          World.update(dt);
+        }
+
+        Renderer.render();
+        requestAnimationFrame(gameLoop);
+      }
+
+      requestAnimationFrame(gameLoop);
+    })();
+  </script>
+</body>
+</html>
