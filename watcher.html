@@ -557,7 +557,7 @@
             );
           }
 
-          // Two-step introductory objective (Level 1) vs Main Relic Hunt (Level 2)
+          // Two-step introductory objective (Level 1) vs Dual Signal Targets (Level 2)
           if (this.level === 1) {
             this.introStep = 1;
             this.introTargets = [
@@ -567,7 +567,10 @@
             this.watcher.baseSpeed = 135;
           } else {
             this.introStep = 3;
-            this.introTargets = [];
+            this.introTargets = [
+              { x: -620, y: -620, active: true, collected: false, label: 'SIGNAL A' },
+              { x: 620, y: 620, active: true, collected: false, label: 'SIGNAL B' }
+            ];
             this.watcher.baseSpeed = 165;
           }
 
@@ -783,8 +786,8 @@
             return;
           }
 
-          // Two-step introductory signal targets
-          if (this.introStep <= 2) {
+          // Signal Targets: Level 1 (two-step intro) & Level 2 (two simultaneous signals to unlock exit)
+          if (this.level === 1 && this.introStep <= 2) {
             const target = this.introTargets[this.introStep - 1];
             if (target && target.active && !target.collected) {
               if (Math.hypot(target.x - p.x, target.y - p.y) < p.radius + 22) {
@@ -800,6 +803,19 @@
                   return;
                 }
               }
+            }
+          } else if (this.level === 2) {
+            let collectedCount = 0;
+            for (const target of this.introTargets) {
+              if (!target.collected && Math.hypot(target.x - p.x, target.y - p.y) < p.radius + 22) {
+                target.collected = true;
+                target.active = false;
+                AudioEngine.playPickup();
+              }
+              if (target.collected) collectedCount++;
+            }
+            if (collectedCount >= this.introTargets.length && !this.exit.unlocked) {
+              this.exit.unlocked = true;
             }
           }
 
@@ -1249,10 +1265,11 @@
             ctx.fillStyle = '#00f0ff';
             objText = 'STEP 2: REACH SIGNAL 2 BEYOND OBSTACLES';
           } else {
+            const collectedSignals = World.introTargets.filter((t) => t.collected).length;
             ctx.fillStyle = World.exit.unlocked ? '#00f0ff' : '#ff2a2a';
             objText = World.exit.unlocked
               ? 'EXIT UNLOCKED - RETURN TO CENTER'
-              : `RELICS: ${p.relicsCollected} / ${TOTAL_RELICS}`;
+              : `SIGNALS: ${collectedSignals} / 2`;
           }
           ctx.fillText(objText, w - 20, 32);
 
