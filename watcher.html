@@ -271,6 +271,8 @@
       const World = {
         camera: { x: 0, y: 0, shake: 0 },
         walls: [],
+        obstacles: [],
+        warningLights: [],
         relics: [],
         dust: [],
         exit: { x: 0, y: 0, radius: 36, unlocked: false },
@@ -321,26 +323,74 @@
           this.watcher.frozenTimer = 0;
           this.watcher.visibility = 0;
 
-          // Generate symmetric/procedural pillars & walls
+          // Generate Containment Facility Layout (Outer perimeter + shadowed corridors)
           this.walls = [];
+          this.obstacles = [];
+          this.warningLights = [];
           const half = WORLD_SIZE / 2;
-          // Outer boundary walls
-          this.walls.push({ x: -half, y: -half, w: WORLD_SIZE, h: 30 });
-          this.walls.push({ x: -half, y: half - 30, w: WORLD_SIZE, h: 30 });
-          this.walls.push({ x: -half, y: -half, w: 30, h: WORLD_SIZE });
-          this.walls.push({ x: half - 30, y: -half, w: 30, h: WORLD_SIZE });
+          // Outer containment walls
+          this.walls.push({ x: -half, y: -half, w: WORLD_SIZE, h: 36 });
+          this.walls.push({ x: -half, y: half - 36, w: WORLD_SIZE, h: 36 });
+          this.walls.push({ x: -half, y: -half, w: 36, h: WORLD_SIZE });
+          this.walls.push({ x: half - 36, y: -half, w: 36, h: WORLD_SIZE });
 
-          // Interior pillars/ruins
-          for (let i = 0; i < 24; i++) {
-            const w = 60 + Math.random() * 100;
-            const h = 60 + Math.random() * 100;
-            const x = (Math.random() - 0.5) * (WORLD_SIZE - 300) - w / 2;
-            const y = (Math.random() - 0.5) * (WORLD_SIZE - 300) - h / 2;
-            // Keep center spawn clear
-            if (Math.hypot(x + w / 2, y + h / 2) > 160) {
-              this.walls.push({ x, y, w, h });
+          // Inner containment sector walls forming shadowed corridors with doorways
+          const corridorWalls = [
+            // North-West & North-East sector dividers
+            { x: -520, y: -520, w: 360, h: 28 },
+            { x: -520, y: -520, w: 28, h: 340 },
+            { x: 160, y: -520, w: 360, h: 28 },
+            { x: 492, y: -520, w: 28, h: 340 },
+            // South-West & South-East sector dividers
+            { x: -520, y: 492, w: 360, h: 28 },
+            { x: -520, y: 180, w: 28, h: 340 },
+            { x: 160, y: 492, w: 360, h: 28 },
+            { x: 492, y: 180, w: 28, h: 340 },
+            // Central containment ring (with 4 cardinal entryways)
+            { x: -240, y: -240, w: 160, h: 24 },
+            { x: 80, y: -240, w: 160, h: 24 },
+            { x: -240, y: 216, w: 160, h: 24 },
+            { x: 80, y: 216, w: 160, h: 24 },
+            { x: -240, y: -240, w: 24, h: 160 },
+            { x: -240, y: 80, w: 24, h: 160 },
+            { x: 216, y: -240, w: 24, h: 160 },
+            { x: 216, y: 80, w: 24, h: 160 }
+          ];
+          this.walls.push(...corridorWalls);
+
+          // Scattered facility obstacles (crates, consoles, containment barrels)
+          const obstacleTypes = ['crate', 'console', 'barrel'];
+          for (let i = 0; i < 26; i++) {
+            const type = obstacleTypes[i % obstacleTypes.length];
+            const w = type === 'console' ? 68 : type === 'crate' ? 46 : 32;
+            const h = type === 'console' ? 34 : type === 'crate' ? 46 : 32;
+            const x = (Math.random() - 0.5) * (WORLD_SIZE - 260) - w / 2;
+            const y = (Math.random() - 0.5) * (WORLD_SIZE - 260) - h / 2;
+
+            // Keep center spawn & doorways clear
+            if (Math.hypot(x + w / 2, y + h / 2) < 150) continue;
+            const overlapsWall = this.walls.some(
+              (wall) => x < wall.x + wall.w + 16 && x + w + 16 > wall.x &&
+                        y < wall.y + wall.h + 16 && y + h + 16 > wall.y
+            );
+            if (!overlapsWall) {
+              this.obstacles.push({ x, y, w, h, type });
+              this.walls.push({ x, y, w, h, isObstacle: true });
             }
           }
+
+          // Emergency warning lights placed at key corridor junctions
+          const lightPositions = [
+            { x: -340, y: -340, color: '#ff2a2a', speed: 3.2, phase: 0 },
+            { x: 340, y: -340, color: '#ff9f1c', speed: 2.5, phase: 1.5 },
+            { x: -340, y: 340, color: '#ff9f1c', speed: 2.8, phase: 3.1 },
+            { x: 340, y: 340, color: '#ff2a2a', speed: 3.5, phase: 0.8 },
+            { x: 0, y: -620, color: '#ff2a2a', speed: 4.0, phase: 2.2 },
+            { x: 0, y: 620, color: '#ff2a2a', speed: 4.0, phase: 4.4 },
+            { x: -620, y: 0, color: '#ff9f1c', speed: 2.2, phase: 1.1 },
+            { x: 620, y: 0, color: '#ff9f1c', speed: 2.2, phase: 3.7 }
+          ];
+          this.warningLights = lightPositions;
 
           // Generate Relics (Data Tapes / Fuses)
           this.relics = [];
@@ -597,13 +647,72 @@
             ctx.stroke();
           }
 
-          // Walls
-          ctx.fillStyle = '#12131c';
-          ctx.strokeStyle = '#1e2030';
-          ctx.lineWidth = 2;
+          // Walls (Reinforced containment structure)
           for (const wall of World.walls) {
+            if (wall.isObstacle) continue;
+            ctx.fillStyle = '#11131b';
             ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+            ctx.strokeStyle = '#25293a';
+            ctx.lineWidth = 2;
             ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+          }
+
+          // Scattered Facility Obstacles
+          for (const obs of World.obstacles) {
+            if (obs.type === 'crate') {
+              ctx.fillStyle = '#1b1e28';
+              ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+              ctx.strokeStyle = '#3b4254';
+              ctx.lineWidth = 2;
+              ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+              // Diagonal brace
+              ctx.beginPath();
+              ctx.moveTo(obs.x + 4, obs.y + 4);
+              ctx.lineTo(obs.x + obs.w - 4, obs.y + obs.h - 4);
+              ctx.stroke();
+            } else if (obs.type === 'console') {
+              ctx.fillStyle = '#141923';
+              ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+              ctx.strokeStyle = '#2b3344';
+              ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+              // Blinking status LEDs
+              const ledOn = Math.sin(performance.now() * 0.006 + obs.x) > 0;
+              ctx.fillStyle = ledOn ? '#20c997' : '#0ca678';
+              ctx.fillRect(obs.x + 8, obs.y + 8, 6, 4);
+              ctx.fillStyle = '#ff6b6b';
+              ctx.fillRect(obs.x + 18, obs.y + 8, 6, 4);
+            } else {
+              // Containment barrel
+              const cx = obs.x + obs.w / 2;
+              const cy = obs.y + obs.h / 2;
+              ctx.fillStyle = '#2b1c1c';
+              ctx.beginPath();
+              ctx.arc(cx, cy, obs.w / 2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = '#e03131';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+          }
+
+          // Emergency Warning Lights (pulsing eerie pools)
+          const nowSec = performance.now() * 0.001;
+          for (const light of World.warningLights) {
+            const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(nowSec * light.speed + light.phase));
+            const radius = 150 * pulse + 40;
+            const lGrad = ctx.createRadialGradient(light.x, light.y, 4, light.x, light.y, radius);
+            lGrad.addColorStop(0, light.color === '#ff2a2a' ? `rgba(255, 42, 42, ${0.32 * pulse})` : `rgba(255, 159, 28, ${0.28 * pulse})`);
+            lGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = lGrad;
+            ctx.beginPath();
+            ctx.arc(light.x, light.y, radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Beacon fixture
+            ctx.fillStyle = light.color;
+            ctx.beginPath();
+            ctx.arc(light.x, light.y, 4, 0, Math.PI * 2);
+            ctx.fill();
           }
 
           // Dust motes
