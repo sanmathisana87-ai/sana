@@ -235,6 +235,11 @@
 
             if (code === 'Escape' || code === 'KeyP') {
               StateManager.togglePause();
+            } else if (code === 'KeyR' && StateManager.current !== GameState.TITLE) {
+              AudioEngine.playClick(500);
+              World.reset();
+              StateManager.current = GameState.PLAYING;
+              StateManager.stateTime = 0;
             } else if (code === 'KeyF' && StateManager.current === GameState.PLAYING) {
               World.player.toggleFlashlight();
             } else if (code === 'KeyM' && StateManager.current === GameState.PLAYING) {
@@ -275,6 +280,13 @@
             }
 
             if (StateManager.current === GameState.PLAYING) {
+              // Check clickable HUD Restart button (top-right under objective)
+              if (e.button === 0 && e.clientX >= Viewport.width - 130 && e.clientX <= Viewport.width - 20 &&
+                  e.clientY >= 44 && e.clientY <= 70) {
+                AudioEngine.playClick(500);
+                World.reset();
+                return;
+              }
               if (e.button === 0) {
                 World.player.toggleFlashlight();
               } else if (e.button === 2) {
@@ -1331,6 +1343,18 @@
               : `SIGNALS: ${collectedSignals} / 2`;
           }
           ctx.fillText(objText, w - 20, 32);
+
+          // Clickable Restart Button
+          ctx.fillStyle = 'rgba(24, 27, 34, 0.85)';
+          ctx.strokeStyle = '#00f0ff';
+          ctx.lineWidth = 1.5;
+          ctx.fillRect(w - 130, 44, 110, 26);
+          ctx.strokeRect(w - 130, 44, 110, 26);
+          ctx.fillStyle = '#00f0ff';
+          ctx.font = 'bold 12px "Courier New", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('[R] RESTART', w - 75, 61);
+          ctx.textAlign = 'right';
 
           ctx.fillStyle = 'rgba(216, 216, 224, 0.65)';
           ctx.font = '12px "Courier New", monospace';
