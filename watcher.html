@@ -654,13 +654,16 @@
             w.visibility = Math.max(0, w.visibility - dt * 2.5);
           }
 
-          // Watcher AI: stalks player when not frozen by light
-          w.pulse += dt * 4;
-          if (w.frozenTimer <= 0) {
+          // Watcher AI: freezes while player moves, stalks toward player when player stops
+          const playerMoving = Math.hypot(p.vx, p.vy) > 12;
+          w.pulse += dt * (playerMoving ? 1.5 : 5.5);
+          if (!playerMoving) {
             const aggression = 1 + (p.relicsCollected * 0.12);
             const speed = w.baseSpeed * aggression;
-            w.x += (dxW / (distToWatcher || 1)) * -speed * dt;
-            w.y += (dyW / (distToWatcher || 1)) * -speed * dt;
+            const dirX = (p.x - w.x) / (distToWatcher || 1);
+            const dirY = (p.y - w.y) / (distToWatcher || 1);
+            w.x += dirX * speed * dt;
+            w.y += dirY * speed * dt;
           }
 
           // Proximity terror, heartbeat & sanity drain
@@ -1073,7 +1076,7 @@
 
           ctx.fillStyle = '#adb5bd';
           ctx.font = `${Math.floor(16 * Viewport.scale)}px "Courier New", monospace`;
-          ctx.fillText('Collect 5 relics. Shine your light to freeze it. Return to the center.', w / 2, h / 2 + 12);
+          ctx.fillText('Move to freeze it. Stop, and it hunts you. Collect 5 relics.', w / 2, h / 2 + 12);
 
           const blink = Math.sin(performance.now() * 0.005) > 0;
           if (blink) {
