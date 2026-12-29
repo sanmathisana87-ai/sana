@@ -377,6 +377,7 @@
         introTargets: [],
         level: 1,
         score: 0,
+        elapsedTime: 0,
         relics: [],
         dust: [],
         exit: { x: 0, y: 0, radius: 36, unlocked: false },
@@ -419,6 +420,7 @@
 
         reset() {
           this.score = 0;
+          this.elapsedTime = 0;
           this.startLevel(1);
         },
 
@@ -647,6 +649,7 @@
         },
 
         update(dt) {
+          this.elapsedTime += dt;
           const p = this.player;
           const w = this.watcher;
 
@@ -1299,11 +1302,18 @@
           ctx.fillStyle = p.sanity > 35 ? '#00f0ff' : '#ff2a2a';
           ctx.fillRect(20, 76, (p.sanity / 100) * 160, 8);
 
-          // Score & Level display
+          // Score, Level, Elapsed Time & Watcher Proximity
+          const mins = Math.floor(World.elapsedTime / 60);
+          const secs = Math.floor(World.elapsedTime % 60);
+          const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+          const distToWatcher = Math.round(Math.hypot(World.watcher.x - p.x, World.watcher.y - p.y));
+
           ctx.fillStyle = '#00f0ff';
           ctx.fillText(`SCORE: ${World.score}`, 20, 108);
-          ctx.fillStyle = 'rgba(216, 216, 224, 0.7)';
-          ctx.fillText(`LEVEL: ${World.level}`, 20, 128);
+          ctx.fillStyle = 'rgba(216, 216, 224, 0.8)';
+          ctx.fillText(`LEVEL: ${World.level}  |  TIME: ${timeStr}`, 20, 128);
+          ctx.fillStyle = distToWatcher < 300 ? '#ff2a2a' : 'rgba(216, 216, 224, 0.75)';
+          ctx.fillText(`WATCHER PROXIMITY: ${distToWatcher}m`, 20, 148);
           // Objective
           ctx.textAlign = 'right';
           let objText;
