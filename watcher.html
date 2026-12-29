@@ -48,6 +48,7 @@
         height: window.innerHeight,
         dpr: Math.min(window.devicePixelRatio || 1, 2),
         scale: 1,
+        uiScale: 1,
         centerX: 0,
         centerY: 0,
         resize() {
@@ -64,6 +65,7 @@
 
           // Responsive scale factor relative to a 1280x720 reference
           this.scale = Math.max(0.65, Math.min(this.width / 1280, this.height / 720) * 1.15);
+          this.uiScale = Math.max(0.78, Math.min(1.2, Math.min(this.width / 1000, this.height / 700)));
           this.centerX = this.width / 2;
           this.centerY = this.height / 2;
         }
