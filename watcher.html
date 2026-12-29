@@ -1205,12 +1205,19 @@
 
         renderDarkness(w, h) {
           const p = World.player;
+          const wt = World.watcher;
           const px = Viewport.centerX + (p.x - World.camera.x) * Viewport.scale;
           const py = Viewport.centerY + (p.y - World.camera.y) * Viewport.scale;
+          const distToWatcher = Math.hypot(wt.x - p.x, wt.y - p.y);
+          const danger = Math.max(0, Math.min(1, 1 - distToWatcher / 380));
+
+          // Subtle lighting flicker (intensifies slightly when Watcher is near)
+          const now = performance.now() * 0.001;
+          const flicker = 0.94 + 0.06 * Math.sin(now * 23) * Math.cos(now * 7.3) - (danger * 0.08 * (Math.random() > 0.92 ? 1 : 0));
 
           ctx.save();
           // Radial ambient darkness
-          const grad = ctx.createRadialGradient(px, py, 20 * Viewport.scale, px, py, 260 * Viewport.scale);
+          const grad = ctx.createRadialGradient(px, py, 20 * Viewport.scale, px, py, 260 * Viewport.scale * flicker);
           grad.addColorStop(0, 'rgba(5, 5, 8, 0.12)');
           grad.addColorStop(0.55, 'rgba(5, 5, 8, 0.78)');
           grad.addColorStop(1, 'rgba(3, 3, 5, 0.97)');
@@ -1218,13 +1225,13 @@
           ctx.fillStyle = grad;
           ctx.fillRect(0, 0, w, h);
 
-          // Flashlight beam
+          // Flashlight beam with subtle flicker
           if (p.flashlightOn && p.battery > 0) {
             const beamLen = 460 * Viewport.scale;
             const beamGrad = ctx.createRadialGradient(px, py, 10, px, py, beamLen);
-            beamGrad.addColorStop(0, 'rgba(255, 248, 220, 0.24)');
-            beamGrad.addColorStop(0.7, 'rgba(255, 248, 220, 0.08)');
-            beamGrad.addColorStop(1, 'rgba(255, 248, 220, 0)');
+            beamGrad.addColorStop(0, `rgba(210, 245, 255, ${0.24 * flicker})`);
+            beamGrad.addColorStop(0.7, `rgba(200, 240, 255, ${0.08 * flicker})`);
+            beamGrad.addColorStop(1, 'rgba(200, 240, 255, 0)');
 
             ctx.globalCompositeOperation = 'lighter';
             ctx.fillStyle = beamGrad;
@@ -1233,6 +1240,33 @@
             ctx.arc(px, py, beamLen, p.angle - 0.38, p.angle + 0.38);
             ctx.closePath();
             ctx.fill();
+            ctx.globalCompositeOperation = 'source-over';
+          }
+
+          // Warning-red edge glow & directional danger indicator when Watcher approaches
+          if (danger > 0.05) {
+            const pulse = 0.65 + 0.35 * Math.sin(now * 8);
+            const edgeGrad = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.72);
+            edgeGrad.addColorStop(0, 'rgba(255, 42, 42, 0)');
+            edgeGrad.addColorStop(1, `rgba(255, 42, 42, ${0.38 * danger * pulse})`);
+            ctx.fillStyle = edgeGrad;
+            ctx.fillRect(0, 0, w, h);
+
+            // Directional red danger chevron around player
+            const angleToWatcher = Math.atan2(wt.y - p.y, wt.x - p.x);
+            const indDist = 42 * Viewport.scale;
+            ctx.save();
+            ctx.translate(px + Math.cos(angleToWatcher) * indDist, py + Math.sin(angleToWatcher) * indDist);
+            ctx.rotate(angleToWatcher);
+            ctx.fillStyle = `rgba(255, 42, 42, ${0.85 * danger * pulse})`;
+            ctx.beginPath();
+            ctx.moveTo(8, 0);
+            ctx.lineTo(-5, -5);
+            ctx.lineTo(-2, 0);
+            ctx.lineTo(-5, 5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
           }
           ctx.restore();
         },
