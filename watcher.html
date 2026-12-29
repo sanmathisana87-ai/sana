@@ -620,9 +620,12 @@
             }
           }
 
+          const prevX = p.x;
+          const prevY = p.y;
           p.x += p.vx * dt;
           p.y += p.vy * dt;
           this.resolveCircleRect(p);
+          const actualSpeed = Math.hypot(p.x - prevX, p.y - prevY) / (dt || 0.016);
 
           // Flashlight battery
           if (p.flashlightOn) {
@@ -654,8 +657,8 @@
             w.visibility = Math.max(0, w.visibility - dt * 2.5);
           }
 
-          // Watcher AI: freezes while player moves, stalks toward player when player stops
-          const playerMoving = Math.hypot(p.vx, p.vy) > 12;
+          // Watcher AI: freezes only on actual player displacement; pursues if stationary (including against a wall)
+          const playerMoving = actualSpeed > 12;
           w.pulse += dt * (playerMoving ? 1.5 : 5.5);
           if (!playerMoving) {
             const aggression = 1 + (p.relicsCollected * 0.12);
