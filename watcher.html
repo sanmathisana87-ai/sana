@@ -376,6 +376,7 @@
         introStep: 1,
         introTargets: [],
         level: 1,
+        score: 0,
         relics: [],
         dust: [],
         exit: { x: 0, y: 0, radius: 36, unlocked: false },
@@ -417,6 +418,7 @@
         },
 
         reset() {
+          this.score = 0;
           this.startLevel(1);
         },
 
@@ -793,12 +795,14 @@
               if (Math.hypot(target.x - p.x, target.y - p.y) < p.radius + 22) {
                 target.collected = true;
                 target.active = false;
+                this.score += 100;
                 AudioEngine.playPickup();
                 if (this.introStep === 1) {
                   this.introStep = 2;
                   this.introTargets[1].active = true;
                 } else {
-                  // Both Level 1 objectives complete -> unlock Level 2 transition
+                  // Both Level 1 objectives complete -> award level bonus & unlock Level 2
+                  this.score += 250;
                   StateManager.set(GameState.LEVEL_TRANSITION);
                   return;
                 }
@@ -810,6 +814,7 @@
               if (!target.collected && Math.hypot(target.x - p.x, target.y - p.y) < p.radius + 22) {
                 target.collected = true;
                 target.active = false;
+                this.score += 200;
                 AudioEngine.playPickup();
               }
               if (target.collected) collectedCount++;
@@ -834,6 +839,7 @@
 
           // Victory condition
           if (this.exit.unlocked && Math.hypot(this.exit.x - p.x, this.exit.y - p.y) < this.exit.radius) {
+            this.score += 500;
             AudioEngine.playPickup();
             StateManager.set(GameState.VICTORY);
             return;
@@ -1293,6 +1299,11 @@
           ctx.fillStyle = p.sanity > 35 ? '#00f0ff' : '#ff2a2a';
           ctx.fillRect(20, 76, (p.sanity / 100) * 160, 8);
 
+          // Score & Level display
+          ctx.fillStyle = '#00f0ff';
+          ctx.fillText(`SCORE: ${World.score}`, 20, 108);
+          ctx.fillStyle = 'rgba(216, 216, 224, 0.7)';
+          ctx.fillText(`LEVEL: ${World.level}`, 20, 128);
           // Objective
           ctx.textAlign = 'right';
           let objText;
@@ -1371,6 +1382,9 @@
           ctx.fillStyle = '#d8d8e0';
           ctx.font = `${Math.floor(16 * Viewport.scale)}px "Courier New", monospace`;
           ctx.fillText(subtitle, w / 2, h / 2 + 30);
+          ctx.fillStyle = '#00f0ff';
+          ctx.font = `bold ${Math.floor(18 * Viewport.scale)}px "Courier New", monospace`;
+          ctx.fillText(`FINAL SCORE: ${World.score}`, w / 2, h / 2 + 62);
           ctx.restore();
         },
 
