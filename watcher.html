@@ -1392,9 +1392,13 @@
           ctx.fillStyle = '#d8d8e0';
           ctx.font = `${Math.floor(16 * Viewport.scale)}px "Courier New", monospace`;
           ctx.fillText(subtitle, w / 2, h / 2 + 30);
+
+          const mins = Math.floor(World.elapsedTime / 60);
+          const secs = Math.floor(World.elapsedTime % 60);
+          const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
           ctx.fillStyle = '#00f0ff';
           ctx.font = `bold ${Math.floor(18 * Viewport.scale)}px "Courier New", monospace`;
-          ctx.fillText(`FINAL SCORE: ${World.score}`, w / 2, h / 2 + 62);
+          ctx.fillText(`FINAL SCORE: ${World.score}  |  TIME: ${timeStr}  |  LEVEL: ${World.level}`, w / 2, h / 2 + 64);
           ctx.restore();
         },
 
