@@ -203,12 +203,24 @@
       };
 
       // =========================================================================
-      // 4. INPUT HANDLING
+      // 4. INPUT HANDLING (WASD, Arrows, Optional Mouse & Touch Steering)
       // =========================================================================
       const Input = {
         keys: new Set(),
         mouseX: Viewport.centerX,
         mouseY: Viewport.centerY,
+        rightMouseDown: false,
+        mouseSteerToggle: false,
+        touch: {
+          active: false,
+          id: null,
+          startX: 0,
+          startY: 0,
+          currX: 0,
+          currY: 0,
+          dx: 0,
+          dy: 0
+        },
 
         init() {
           window.addEventListener('keydown', (e) => {
@@ -222,6 +234,8 @@
               StateManager.togglePause();
             } else if (code === 'KeyF' && StateManager.current === GameState.PLAYING) {
               World.player.toggleFlashlight();
+            } else if (code === 'KeyM' && StateManager.current === GameState.PLAYING) {
+              this.mouseSteerToggle = !this.mouseSteerToggle;
             } else if (code === 'Space' || code === 'Enter') {
               if (StateManager.current === GameState.TITLE ||
                   StateManager.current === GameState.GAME_OVER ||
@@ -241,6 +255,8 @@
             this.mouseY = e.clientY;
           });
 
+          window.addEventListener('contextmenu', (e) => e.preventDefault());
+
           window.addEventListener('mousedown', (e) => {
             AudioEngine.init();
             AudioEngine.resume();
@@ -253,10 +269,87 @@
               return;
             }
 
-            if (StateManager.current === GameState.PLAYING && e.button === 0) {
-              World.player.toggleFlashlight();
+            if (StateManager.current === GameState.PLAYING) {
+              if (e.button === 0) {
+                World.player.toggleFlashlight();
+              } else if (e.button === 2) {
+                this.rightMouseDown = true;
+              }
             }
           });
+
+          window.addEventListener('mouseup', (e) => {
+            if (e.button === 2) {
+              this.rightMouseDown = false;
+            }
+          });
+
+          // Touchscreen steering (Virtual Joystick)
+          canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            AudioEngine.init();
+            AudioEngine.resume();
+
+            if (StateManager.current === GameState.TITLE ||
+                StateManager.current === GameState.GAME_OVER ||
+                StateManager.current === GameState.VICTORY) {
+              AudioEngine.playClick(500);
+              StateManager.set(GameState.PLAYING);
+              return;
+            }
+
+            if (!this.touch.active && e.changedTouches.length > 0) {
+              const t = e.changedTouches[0];
+              this.touch.active = true;
+              this.touch.id = t.identifier;
+              this.touch.startX = t.clientX;
+              this.touch.startY = t.clientY;
+              this.touch.currX = t.clientX;
+              this.touch.currY = t.clientY;
+              this.touch.dx = 0;
+              this.touch.dy = 0;
+            }
+          }, { passive: false });
+
+          canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (!this.touch.active) return;
+            for (const t of e.changedTouches) {
+              if (t.identifier === this.touch.id) {
+                this.touch.currX = t.clientX;
+                this.touch.currY = t.clientY;
+                const rawDx = t.clientX - this.touch.startX;
+                const rawDy = t.clientY - this.touch.startY;
+                const dist = Math.hypot(rawDx, rawDy);
+                const maxRadius = 50;
+                if (dist > 6) {
+                  const clamped = Math.min(dist, maxRadius) / maxRadius;
+                  this.touch.dx = (rawDx / dist) * clamped;
+                  this.touch.dy = (rawDy / dist) * clamped;
+                  this.mouseX = Viewport.centerX + rawDx * 4;
+                  this.mouseY = Viewport.centerY + rawDy * 4;
+                } else {
+                  this.touch.dx = 0;
+                  this.touch.dy = 0;
+                }
+                break;
+              }
+            }
+          }, { passive: false });
+
+          const endTouch = (e) => {
+            for (const t of e.changedTouches) {
+              if (t.identifier === this.touch.id) {
+                this.touch.active = false;
+                this.touch.id = null;
+                this.touch.dx = 0;
+                this.touch.dy = 0;
+                break;
+              }
+            }
+          };
+          canvas.addEventListener('touchend', endTouch);
+          canvas.addEventListener('touchcancel', endTouch);
         }
       };
 
@@ -483,13 +576,29 @@
           while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
           p.angle += angleDelta * Math.min(1, dt * 16);
 
-          // Smooth velocity-based movement with acceleration & friction
+          // Smooth velocity-based movement (WASD, Arrows, Optional Mouse & Touch Steering)
           let mx = 0;
           let my = 0;
           if (Input.keys.has('KeyW') || Input.keys.has('ArrowUp')) my -= 1;
           if (Input.keys.has('KeyS') || Input.keys.has('ArrowDown')) my += 1;
           if (Input.keys.has('KeyA') || Input.keys.has('ArrowLeft')) mx -= 1;
           if (Input.keys.has('KeyD') || Input.keys.has('ArrowRight')) mx += 1;
+
+          // Optional mouse steering (hold Right-Click or toggle with M)
+          if (mx === 0 && my === 0 && (Input.rightMouseDown || Input.mouseSteerToggle)) {
+            const mdx = Input.mouseX - screenPlayerX;
+            const mdy = Input.mouseY - screenPlayerY;
+            if (Math.hypot(mdx, mdy) > 22) {
+              mx = mdx;
+              my = mdy;
+            }
+          }
+
+          // Touchscreen virtual joystick steering
+          if (mx === 0 && my === 0 && Input.touch.active) {
+            mx = Input.touch.dx;
+            my = Input.touch.dy;
+          }
 
           if (mx !== 0 || my !== 0) {
             const len = Math.hypot(mx, my);
@@ -905,7 +1014,20 @@
 
           ctx.fillStyle = 'rgba(216, 216, 224, 0.5)';
           ctx.font = '12px "Courier New", monospace';
-          ctx.fillText('WASD: Move | Mouse: Aim | Click/F: Flashlight | ESC: Pause', w - 20, h - 18);
+          ctx.fillText('WASD/Arrows: Move | Right-Click/M: Mouse Steer | Click/F: Light | ESC: Pause', w - 20, h - 18);
+
+          // Touch virtual joystick visual
+          if (Input.touch.active) {
+            ctx.strokeStyle = 'rgba(0, 240, 255, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(Input.touch.startX, Input.touch.startY, 46, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(0, 240, 255, 0.55)';
+            ctx.beginPath();
+            ctx.arc(Input.touch.currX, Input.touch.currY, 16, 0, Math.PI * 2);
+            ctx.fill();
+          }
           ctx.restore();
         },
 
