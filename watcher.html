@@ -379,16 +379,16 @@
             }
           }
 
-          // Emergency warning lights placed at key corridor junctions
+          // Emergency warning lights placed at key corridor junctions (Warning Red)
           const lightPositions = [
             { x: -340, y: -340, color: '#ff2a2a', speed: 3.2, phase: 0 },
-            { x: 340, y: -340, color: '#ff9f1c', speed: 2.5, phase: 1.5 },
-            { x: -340, y: 340, color: '#ff9f1c', speed: 2.8, phase: 3.1 },
+            { x: 340, y: -340, color: '#ff2a2a', speed: 2.5, phase: 1.5 },
+            { x: -340, y: 340, color: '#ff2a2a', speed: 2.8, phase: 3.1 },
             { x: 340, y: 340, color: '#ff2a2a', speed: 3.5, phase: 0.8 },
             { x: 0, y: -620, color: '#ff2a2a', speed: 4.0, phase: 2.2 },
             { x: 0, y: 620, color: '#ff2a2a', speed: 4.0, phase: 4.4 },
-            { x: -620, y: 0, color: '#ff9f1c', speed: 2.2, phase: 1.1 },
-            { x: 620, y: 0, color: '#ff9f1c', speed: 2.2, phase: 3.7 }
+            { x: -620, y: 0, color: '#ff2a2a', speed: 2.2, phase: 1.1 },
+            { x: 620, y: 0, color: '#ff2a2a', speed: 2.2, phase: 3.7 }
           ];
           this.warningLights = lightPositions;
 
@@ -621,30 +621,38 @@
           }
           ctx.stroke();
 
-          // Exit zone
+          // Exit zone (Glowing Cyan when unlocked, Dark Gray when locked)
           ctx.save();
           ctx.beginPath();
           ctx.arc(World.exit.x, World.exit.y, World.exit.radius, 0, Math.PI * 2);
-          ctx.strokeStyle = World.exit.unlocked ? '#40c057' : '#2b2d3c';
+          ctx.strokeStyle = World.exit.unlocked ? '#00f0ff' : '#252a34';
           ctx.lineWidth = 3;
           ctx.stroke();
           if (World.exit.unlocked) {
-            ctx.fillStyle = 'rgba(64, 192, 87, 0.18)';
+            ctx.fillStyle = 'rgba(0, 240, 255, 0.16)';
             ctx.fill();
           }
           ctx.restore();
 
-          // Relics
+          // Targets / Relics (Glowing Cyan diamond cores)
           for (const relic of World.relics) {
             if (relic.collected) continue;
             const by = relic.y + Math.sin(relic.bob) * 4;
-            ctx.fillStyle = '#ffd43b';
+            ctx.save();
+            ctx.translate(relic.x, by);
+            ctx.rotate(relic.bob * 0.5);
+            ctx.fillStyle = '#00f0ff';
             ctx.beginPath();
-            ctx.arc(relic.x, by, 7, 0, Math.PI * 2);
+            ctx.moveTo(0, -9);
+            ctx.lineTo(9, 0);
+            ctx.lineTo(0, 9);
+            ctx.lineTo(-9, 0);
+            ctx.closePath();
             ctx.fill();
-            ctx.strokeStyle = 'rgba(255, 212, 59, 0.35)';
-            ctx.lineWidth = 4;
+            ctx.strokeStyle = 'rgba(0, 240, 255, 0.4)';
+            ctx.lineWidth = 3;
             ctx.stroke();
+            ctx.restore();
           }
 
           // Walls (Reinforced containment structure)
@@ -671,26 +679,26 @@
               ctx.lineTo(obs.x + obs.w - 4, obs.y + obs.h - 4);
               ctx.stroke();
             } else if (obs.type === 'console') {
-              ctx.fillStyle = '#141923';
+              ctx.fillStyle = '#12141a';
               ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
-              ctx.strokeStyle = '#2b3344';
+              ctx.strokeStyle = '#252a34';
               ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
-              // Blinking status LEDs
+              // Blinking status LEDs (Cyan & Warning Red)
               const ledOn = Math.sin(performance.now() * 0.006 + obs.x) > 0;
-              ctx.fillStyle = ledOn ? '#20c997' : '#0ca678';
+              ctx.fillStyle = ledOn ? '#00f0ff' : '#084c54';
               ctx.fillRect(obs.x + 8, obs.y + 8, 6, 4);
-              ctx.fillStyle = '#ff6b6b';
+              ctx.fillStyle = '#ff2a2a';
               ctx.fillRect(obs.x + 18, obs.y + 8, 6, 4);
             } else {
-              // Containment barrel
+              // Hazard Barrel (Warning Red ring)
               const cx = obs.x + obs.w / 2;
               const cy = obs.y + obs.h / 2;
-              ctx.fillStyle = '#2b1c1c';
+              ctx.fillStyle = '#140c0e';
               ctx.beginPath();
               ctx.arc(cx, cy, obs.w / 2, 0, Math.PI * 2);
               ctx.fill();
-              ctx.strokeStyle = '#e03131';
-              ctx.lineWidth = 2;
+              ctx.strokeStyle = '#ff2a2a';
+              ctx.lineWidth = 2.5;
               ctx.stroke();
             }
           }
@@ -744,12 +752,22 @@
           ctx.arc(ex2, ey2, 2.5, 0, Math.PI * 2);
           ctx.fill();
 
-          // Player
+          // Player (Glowing Cyan with directional visor)
           const p = World.player;
-          ctx.fillStyle = '#adb5bd';
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle);
+          ctx.fillStyle = '#0e1015';
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
           ctx.fill();
+          ctx.strokeStyle = '#00f0ff';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          // Directional visor
+          ctx.fillStyle = '#00f0ff';
+          ctx.fillRect(p.radius - 6, -4, 7, 8);
+          ctx.restore();
 
           ctx.restore();
 
@@ -798,24 +816,24 @@
           ctx.textAlign = 'left';
 
           // Battery bar
-          ctx.fillStyle = 'rgba(216, 216, 224, 0.8)';
+          ctx.fillStyle = 'rgba(216, 216, 224, 0.85)';
           ctx.fillText(`BATTERY: ${Math.ceil(p.battery)}%`, 20, 30);
-          ctx.fillStyle = '#1b1d29';
+          ctx.fillStyle = '#181b22';
           ctx.fillRect(20, 38, 160, 8);
-          ctx.fillStyle = p.battery > 25 ? '#ffd43b' : '#ff4d4d';
+          ctx.fillStyle = p.battery > 25 ? '#00f0ff' : '#ff2a2a';
           ctx.fillRect(20, 38, (p.battery / 100) * 160, 8);
 
           // Sanity bar
-          ctx.fillStyle = 'rgba(216, 216, 224, 0.8)';
+          ctx.fillStyle = 'rgba(216, 216, 224, 0.85)';
           ctx.fillText(`SANITY: ${Math.ceil(p.sanity)}%`, 20, 68);
-          ctx.fillStyle = '#1b1d29';
+          ctx.fillStyle = '#181b22';
           ctx.fillRect(20, 76, 160, 8);
-          ctx.fillStyle = p.sanity > 35 ? '#4dabf7' : '#ff4d4d';
+          ctx.fillStyle = p.sanity > 35 ? '#00f0ff' : '#ff2a2a';
           ctx.fillRect(20, 76, (p.sanity / 100) * 160, 8);
 
           // Objective
           ctx.textAlign = 'right';
-          ctx.fillStyle = World.exit.unlocked ? '#40c057' : '#ffd43b';
+          ctx.fillStyle = World.exit.unlocked ? '#00f0ff' : '#ff2a2a';
           const objText = World.exit.unlocked
             ? 'EXIT UNLOCKED - RETURN TO CENTER'
             : `RELICS: ${p.relicsCollected} / ${TOTAL_RELICS}`;
