@@ -881,28 +881,61 @@
             ctx.fillRect(d.x, d.y, d.size, d.size);
           }
 
-          // Watcher Entity
+          // Watcher Entity (Threatening jagged silhouette + glowing warning-red eyes)
           const wt = World.watcher;
           const dist = Math.hypot(wt.x - World.player.x, wt.y - World.player.y);
-          const eyeAlpha = Math.max(wt.visibility, dist < 320 ? (1 - dist / 320) * 0.85 : 0.08);
-
-          // Shadowy body
-          ctx.fillStyle = `rgba(8, 8, 12, ${0.4 + wt.visibility * 0.6})`;
-          ctx.beginPath();
-          ctx.arc(wt.x, wt.y, wt.radius + Math.sin(wt.pulse) * 2, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Glowing eyes
+          const eyeAlpha = Math.max(wt.visibility, dist < 340 ? (1 - dist / 340) * 0.95 : 0.14);
+          const bodyAlpha = 0.55 + wt.visibility * 0.45;
           const eyeAngle = Math.atan2(World.player.y - wt.y, World.player.x - wt.x);
-          const ex1 = wt.x + Math.cos(eyeAngle - 0.35) * 7;
-          const ey1 = wt.y + Math.sin(eyeAngle - 0.35) * 7;
-          const ex2 = wt.x + Math.cos(eyeAngle + 0.35) * 7;
-          const ey2 = wt.y + Math.sin(eyeAngle + 0.35) * 7;
-          ctx.fillStyle = `rgba(255, 45, 45, ${eyeAlpha})`;
+
+          ctx.save();
+          ctx.translate(wt.x, wt.y);
+          ctx.rotate(eyeAngle);
+
+          // Faint warning-red threat aura
+          const auraGrad = ctx.createRadialGradient(0, 0, 6, 0, 0, wt.radius * 2.2);
+          auraGrad.addColorStop(0, `rgba(255, 42, 42, ${0.22 * eyeAlpha})`);
+          auraGrad.addColorStop(1, 'rgba(255, 42, 42, 0)');
+          ctx.fillStyle = auraGrad;
           ctx.beginPath();
-          ctx.arc(ex1, ey1, 2.5, 0, Math.PI * 2);
-          ctx.arc(ex2, ey2, 2.5, 0, Math.PI * 2);
+          ctx.arc(0, 0, wt.radius * 2.2, 0, Math.PI * 2);
           ctx.fill();
+
+          // Writhing jagged shadow silhouette
+          ctx.fillStyle = `rgba(4, 4, 7, ${bodyAlpha})`;
+          ctx.beginPath();
+          const spikes = 12;
+          for (let i = 0; i <= spikes; i++) {
+            const a = (i / spikes) * Math.PI * 2;
+            const r = wt.radius + Math.sin(wt.pulse * 1.4 + i * 2.1) * 4.5 + (i % 2 === 0 ? 4 : -2);
+            const sx = Math.cos(a) * r;
+            const sy = Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+          ctx.closePath();
+          ctx.fill();
+
+          // Elongated clawed shoulders/arms reaching forward
+          ctx.strokeStyle = `rgba(8, 8, 12, ${bodyAlpha})`;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(0, -wt.radius * 0.75);
+          ctx.lineTo(wt.radius * 1.25, -wt.radius * 0.45 + Math.sin(wt.pulse) * 2);
+          ctx.moveTo(0, wt.radius * 0.75);
+          ctx.lineTo(wt.radius * 1.25, wt.radius * 0.45 - Math.sin(wt.pulse) * 2);
+          ctx.stroke();
+
+          // Piercing glowing warning-red eyes
+          ctx.shadowColor = '#ff2a2a';
+          ctx.shadowBlur = 10 * eyeAlpha;
+          ctx.fillStyle = `rgba(255, 42, 42, ${eyeAlpha})`;
+          ctx.beginPath();
+          ctx.ellipse(7, -5, 3.2, 2.0, -0.25, 0, Math.PI * 2);
+          ctx.ellipse(7, 5, 3.2, 2.0, 0.25, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.restore();
 
           // Player Sprite (Top-down operative with shoulders, helmet, glowing cyan visor & flashlight)
           const p = World.player;
