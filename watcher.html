@@ -173,6 +173,7 @@
         TITLE: 'TITLE',
         PLAYING: 'PLAYING',
         PAUSED: 'PAUSED',
+        LEVEL_TRANSITION: 'LEVEL_TRANSITION',
         GAME_OVER: 'GAME_OVER',
         VICTORY: 'VICTORY'
       };
@@ -188,7 +189,9 @@
           this.current = nextState;
           this.stateTime = 0;
 
-          if (nextState === GameState.PLAYING && this.previous !== GameState.PAUSED) {
+          if (nextState === GameState.PLAYING && this.previous === GameState.LEVEL_TRANSITION) {
+            World.startLevel(2);
+          } else if (nextState === GameState.PLAYING && this.previous !== GameState.PAUSED) {
             World.reset();
           }
         },
@@ -238,6 +241,7 @@
               this.mouseSteerToggle = !this.mouseSteerToggle;
             } else if (code === 'Space' || code === 'Enter') {
               if (StateManager.current === GameState.TITLE ||
+                  StateManager.current === GameState.LEVEL_TRANSITION ||
                   StateManager.current === GameState.GAME_OVER ||
                   StateManager.current === GameState.VICTORY) {
                 AudioEngine.playClick(500);
@@ -262,6 +266,7 @@
             AudioEngine.resume();
 
             if (StateManager.current === GameState.TITLE ||
+                StateManager.current === GameState.LEVEL_TRANSITION ||
                 StateManager.current === GameState.GAME_OVER ||
                 StateManager.current === GameState.VICTORY) {
               AudioEngine.playClick(500);
@@ -291,6 +296,7 @@
             AudioEngine.resume();
 
             if (StateManager.current === GameState.TITLE ||
+                StateManager.current === GameState.LEVEL_TRANSITION ||
                 StateManager.current === GameState.GAME_OVER ||
                 StateManager.current === GameState.VICTORY) {
               AudioEngine.playClick(500);
@@ -369,6 +375,7 @@
         movingHazards: [],
         introStep: 1,
         introTargets: [],
+        level: 1,
         relics: [],
         dust: [],
         exit: { x: 0, y: 0, radius: 36, unlocked: false },
@@ -410,6 +417,11 @@
         },
 
         reset() {
+          this.startLevel(1);
+        },
+
+        startLevel(levelNum) {
+          this.level = levelNum;
           this.player.x = 0;
           this.player.y = 0;
           this.player.vx = 0;
@@ -524,14 +536,19 @@
             { x: 120, y: -340, vx: 0, vy: 130, radius: 11 }
           ];
 
-          // Two-step introductory objective:
-          // Step 1: Clear first signal target in the introductory arena
-          // Step 2: Second signal target placed beyond static obstacles
-          this.introStep = 1;
-          this.introTargets = [
-            { x: 0, y: -135, active: true, collected: false, label: 'SIGNAL 1' },
-            { x: 380, y: -380, active: false, collected: false, label: 'SIGNAL 2' }
-          ];
+          // Two-step introductory objective (Level 1) vs Main Relic Hunt (Level 2)
+          if (this.level === 1) {
+            this.introStep = 1;
+            this.introTargets = [
+              { x: 0, y: -135, active: true, collected: false, label: 'SIGNAL 1' },
+              { x: 380, y: -380, active: false, collected: false, label: 'SIGNAL 2' }
+            ];
+            this.watcher.baseSpeed = 135;
+          } else {
+            this.introStep = 3;
+            this.introTargets = [];
+            this.watcher.baseSpeed = 165;
+          }
 
           // Generate Relics (Data Tapes / Fuses)
           this.relics = [];
@@ -757,7 +774,9 @@
                   this.introStep = 2;
                   this.introTargets[1].active = true;
                 } else {
-                  this.introStep = 3; // Intro complete, proceed to main relics
+                  // Both Level 1 objectives complete -> unlock Level 2 transition
+                  StateManager.set(GameState.LEVEL_TRANSITION);
+                  return;
                 }
               }
             }
@@ -849,6 +868,8 @@
 
           if (StateManager.current === GameState.PAUSED) {
             this.renderOverlay(w, h, 'PAUSED', 'Press ESC or P to resume', '#d8d8e0');
+          } else if (StateManager.current === GameState.LEVEL_TRANSITION) {
+            this.renderLevelTransition(w, h);
           } else if (StateManager.current === GameState.GAME_OVER) {
             this.renderOverlay(w, h, 'IT FOUND YOU', 'Press SPACE or CLICK to try again', '#c92a2a');
           } else if (StateManager.current === GameState.VICTORY) {
@@ -1274,6 +1295,31 @@
           ctx.fillStyle = '#d8d8e0';
           ctx.font = `${Math.floor(16 * Viewport.scale)}px "Courier New", monospace`;
           ctx.fillText(subtitle, w / 2, h / 2 + 30);
+          ctx.restore();
+        },
+
+        renderLevelTransition(w, h) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(3, 3, 5, 0.88)';
+          ctx.fillRect(0, 0, w, h);
+
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#00f0ff';
+          ctx.font = `bold ${Math.floor(38 * Viewport.scale)}px "Courier New", monospace`;
+          ctx.fillText('LEVEL 2 UNLOCKED: CONTAINMENT BREACH', w / 2, h / 2 - 70);
+
+          ctx.fillStyle = '#d8d8e0';
+          ctx.font = `${Math.floor(16 * Viewport.scale)}px "Courier New", monospace`;
+          ctx.fillText('• Collect all 5 Cyan Relics and return to the center exit.', w / 2, h / 2 - 15);
+          ctx.fillStyle = '#ff2a2a';
+          ctx.fillText('• Warning: Faster Watcher pursuit & patrolling red drones.', w / 2, h / 2 + 18);
+
+          const blink = Math.sin(performance.now() * 0.005) > 0;
+          if (blink) {
+            ctx.fillStyle = '#00f0ff';
+            ctx.font = `bold ${Math.floor(17 * Viewport.scale)}px "Courier New", monospace`;
+            ctx.fillText('PRESS SPACE OR CLICK TO ENTER LEVEL 2', w / 2, h / 2 + 75);
+          }
           ctx.restore();
         }
       };
