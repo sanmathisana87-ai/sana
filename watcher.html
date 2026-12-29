@@ -366,6 +366,7 @@
         walls: [],
         obstacles: [],
         warningLights: [],
+        movingHazards: [],
         relics: [],
         dust: [],
         exit: { x: 0, y: 0, radius: 36, unlocked: false },
@@ -498,6 +499,14 @@
             { x: 620, y: 0, color: '#ff2a2a', speed: 2.2, phase: 3.7 }
           ];
           this.warningLights = lightPositions;
+
+          // Moving Hazards (Patrolling containment drones in warning red)
+          this.movingHazards = [
+            { x: -340, y: -120, vx: 130, vy: 0, radius: 11 },
+            { x: 340, y: 120, vx: -130, vy: 0, radius: 11 },
+            { x: -120, y: 340, vx: 0, vy: -130, radius: 11 },
+            { x: 120, y: -340, vx: 0, vy: 130, radius: 11 }
+          ];
 
           // Generate Relics (Data Tapes / Fuses)
           this.relics = [];
@@ -730,6 +739,33 @@
             return;
           }
 
+          // Moving Hazards: patrol, collide with walls/obstacles, and damage player on contact
+          for (const h of this.movingHazards) {
+            const prevHx = h.x;
+            const prevHy = h.y;
+            h.x += h.vx * dt;
+            h.y += h.vy * dt;
+
+            // Check wall/obstacle collision and reverse velocity on impact
+            const oldVx = h.vx;
+            const oldVy = h.vy;
+            this.resolveCircleRect(h);
+            if (Math.abs(h.x - prevHx) < Math.abs(oldVx * dt) * 0.5) h.vx = -oldVx;
+            if (Math.abs(h.y - prevHy) < Math.abs(oldVy * dt) * 0.5) h.vy = -oldVy;
+
+            // Player vs Moving Hazard collision
+            if (Math.hypot(h.x - p.x, h.y - p.y) < p.radius + h.radius) {
+              p.sanity = Math.max(0, p.sanity - 45 * dt);
+              this.camera.shake = Math.max(this.camera.shake, 8);
+              AudioEngine.playHeartbeat(1);
+              if (p.sanity <= 0) {
+                AudioEngine.playScare();
+                StateManager.set(GameState.GAME_OVER);
+                return;
+              }
+            }
+          }
+
           // Update dust
           for (const d of this.dust) {
             d.x += d.vx * dt;
@@ -902,6 +938,24 @@
             ctx.beginPath();
             ctx.arc(light.x, light.y, 4, 0, Math.PI * 2);
             ctx.fill();
+          }
+
+          // Moving Hazards (Warning Red patrolling drones)
+          for (const h of World.movingHazards) {
+            ctx.save();
+            ctx.translate(h.x, h.y);
+            ctx.fillStyle = '#180a0c';
+            ctx.beginPath();
+            ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ff2a2a';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.fillStyle = '#ff2a2a';
+            ctx.beginPath();
+            ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
           }
 
           // Dust motes
