@@ -494,6 +494,21 @@
           ];
           this.walls.push(...corridorWalls);
 
+          // Level 2: Harder arena with tighter corridors, extra barriers & narrow routes
+          if (this.level === 2) {
+            const level2Barriers = [
+              { x: -380, y: -180, w: 24, h: 140 },
+              { x: 356, y: 40, w: 24, h: 140 },
+              { x: -180, y: -390, w: 140, h: 24 },
+              { x: 40, y: 366, w: 140, h: 24 },
+              { x: -640, y: -420, w: 24, h: 130 },
+              { x: 616, y: 290, w: 24, h: 130 },
+              { x: -420, y: 580, w: 150, h: 24 },
+              { x: 270, y: -604, w: 150, h: 24 }
+            ];
+            this.walls.push(...level2Barriers);
+          }
+
           // Scattered facility obstacles (crates, consoles, containment barrels)
           const obstacleTypes = ['crate', 'console', 'barrel'];
           for (let i = 0; i < 26; i++) {
@@ -535,6 +550,12 @@
             { x: -120, y: 340, vx: 0, vy: -130, radius: 11 },
             { x: 120, y: -340, vx: 0, vy: 130, radius: 11 }
           ];
+          if (this.level === 2) {
+            this.movingHazards.push(
+              { x: -580, y: 0, vx: 0, vy: 165, radius: 11 },
+              { x: 580, y: 0, vx: 0, vy: -165, radius: 11 }
+            );
+          }
 
           // Two-step introductory objective (Level 1) vs Main Relic Hunt (Level 2)
           if (this.level === 1) {
