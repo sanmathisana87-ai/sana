@@ -280,9 +280,14 @@
         player: {
           x: 0,
           y: 0,
+          vx: 0,
+          vy: 0,
           radius: 14,
-          speed: 210,
+          speed: 225,
+          accel: 1800,
+          friction: 11,
           angle: 0,
+          walkCycle: 0,
           flashlightOn: true,
           battery: 100,
           sanity: 100,
@@ -307,6 +312,9 @@
         reset() {
           this.player.x = 0;
           this.player.y = 0;
+          this.player.vx = 0;
+          this.player.vy = 0;
+          this.player.walkCycle = 0;
           this.player.flashlightOn = true;
           this.player.battery = 100;
           this.player.sanity = 100;
@@ -433,17 +441,31 @@
         },
 
         resolveCircleRect(entity) {
-          for (const wall of this.walls) {
-            const closestX = Math.max(wall.x, Math.min(entity.x, wall.x + wall.w));
-            const closestY = Math.max(wall.y, Math.min(entity.y, wall.y + wall.h));
-            const dx = entity.x - closestX;
-            const dy = entity.y - closestY;
-            const distSq = dx * dx + dy * dy;
-            if (distSq < entity.radius * entity.radius) {
-              const dist = Math.sqrt(distSq) || 0.001;
-              const overlap = entity.radius - dist;
-              entity.x += (dx / dist) * overlap;
-              entity.y += (dy / dist) * overlap;
+          // Two-pass resolution for accurate corner & corridor sliding
+          for (let pass = 0; pass < 2; pass++) {
+            for (const wall of this.walls) {
+              const closestX = Math.max(wall.x, Math.min(entity.x, wall.x + wall.w));
+              const closestY = Math.max(wall.y, Math.min(entity.y, wall.y + wall.h));
+              const dx = entity.x - closestX;
+              const dy = entity.y - closestY;
+              const distSq = dx * dx + dy * dy;
+              if (distSq < entity.radius * entity.radius) {
+                const dist = Math.sqrt(distSq) || 0.001;
+                const nx = dx / dist;
+                const ny = dy / dist;
+                const overlap = entity.radius - dist;
+                entity.x += nx * overlap;
+                entity.y += ny * overlap;
+
+                // Cancel velocity component pushing into the wall for smooth sliding
+                if (entity.vx !== undefined && entity.vy !== undefined) {
+                  const dot = entity.vx * nx + entity.vy * ny;
+                  if (dot < 0) {
+                    entity.vx -= dot * nx;
+                    entity.vy -= dot * ny;
+                  }
+                }
+              }
             }
           }
         },
@@ -452,12 +474,16 @@
           const p = this.player;
           const w = this.watcher;
 
-          // Aim angle toward mouse
+          // Smooth directional facing toward mouse
           const screenPlayerX = Viewport.centerX + (p.x - this.camera.x) * Viewport.scale;
           const screenPlayerY = Viewport.centerY + (p.y - this.camera.y) * Viewport.scale;
-          p.angle = Math.atan2(Input.mouseY - screenPlayerY, Input.mouseX - screenPlayerX);
+          const targetAngle = Math.atan2(Input.mouseY - screenPlayerY, Input.mouseX - screenPlayerX);
+          let angleDelta = targetAngle - p.angle;
+          while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
+          while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
+          p.angle += angleDelta * Math.min(1, dt * 16);
 
-          // Movement
+          // Smooth velocity-based movement with acceleration & friction
           let mx = 0;
           let my = 0;
           if (Input.keys.has('KeyW') || Input.keys.has('ArrowUp')) my -= 1;
@@ -467,10 +493,27 @@
 
           if (mx !== 0 || my !== 0) {
             const len = Math.hypot(mx, my);
-            p.x += (mx / len) * p.speed * dt;
-            p.y += (my / len) * p.speed * dt;
-            this.resolveCircleRect(p);
+            p.vx += (mx / len) * p.accel * dt;
+            p.vy += (my / len) * p.accel * dt;
+            const currentSpeed = Math.hypot(p.vx, p.vy);
+            if (currentSpeed > p.speed) {
+              p.vx = (p.vx / currentSpeed) * p.speed;
+              p.vy = (p.vy / currentSpeed) * p.speed;
+            }
+            p.walkCycle += dt * 10;
+          } else {
+            const damp = Math.exp(-p.friction * dt);
+            p.vx *= damp;
+            p.vy *= damp;
+            if (Math.hypot(p.vx, p.vy) < 4) {
+              p.vx = 0;
+              p.vy = 0;
+            }
           }
+
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          this.resolveCircleRect(p);
 
           // Flashlight battery
           if (p.flashlightOn) {
@@ -752,21 +795,42 @@
           ctx.arc(ex2, ey2, 2.5, 0, Math.PI * 2);
           ctx.fill();
 
-          // Player (Glowing Cyan with directional visor)
+          // Player Sprite (Top-down operative with shoulders, helmet, glowing cyan visor & flashlight)
           const p = World.player;
+          const stride = Math.sin(p.walkCycle) * 1.5;
           ctx.save();
           ctx.translate(p.x, p.y);
           ctx.rotate(p.angle);
+
+          // Shoulders / Torso
+          ctx.fillStyle = '#181b22';
+          ctx.strokeStyle = '#252a34';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-9, -13 + stride * 0.3, 18, 26, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          // Flashlight arm & emitter
+          ctx.fillStyle = '#252a34';
+          ctx.fillRect(4, 6, 11, 5);
+          ctx.fillStyle = p.flashlightOn ? '#00f0ff' : '#3b4254';
+          ctx.fillRect(14, 6.5, 3, 4);
+
+          // Helmet / Head
           ctx.fillStyle = '#0e1015';
           ctx.beginPath();
-          ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+          ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
           ctx.fill();
           ctx.strokeStyle = '#00f0ff';
-          ctx.lineWidth = 2.5;
+          ctx.lineWidth = 2;
           ctx.stroke();
-          // Directional visor
+
+          // Glowing Cyan Visor
           ctx.fillStyle = '#00f0ff';
-          ctx.fillRect(p.radius - 6, -4, 7, 8);
+          ctx.beginPath();
+          ctx.arc(4, 0, 4.5, -Math.PI * 0.4, Math.PI * 0.4);
+          ctx.fill();
           ctx.restore();
 
           ctx.restore();
